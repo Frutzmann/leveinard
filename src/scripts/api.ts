@@ -17,6 +17,7 @@ interface TcgDexCardDetail {
   name: string;
   image?: string;
   rarity?: string;
+  localId?: string;
   set: {
     id: string;
     name: string;
@@ -39,16 +40,21 @@ export interface CardData {
   variant: string;
   imageSmall: string;
   imageLarge: string;
+  region: "ja" | "en";
 }
 
-const TCGDEX_URL = "https://api.tcgdex.net/v2/en";
+const TCGDEX_URL_EN = "https://api.tcgdex.net/v2/en";
+const TCGDEX_URL_JA = "https://api.tcgdex.net/v2/ja";
+
+const JA_EXACT_NAMES = ["ラッキー", "チャンジー"];
+const EN_EXACT_NAMES = ["Chansey"];
 
 const setDateCache = new Map<string, string>();
 
-async function fetchSetYear(setId: string): Promise<string> {
+async function fetchSetYear(setId: string, baseUrl: string): Promise<string> {
   if (setDateCache.has(setId)) return setDateCache.get(setId)!;
   try {
-    const res = await fetch(`${TCGDEX_URL}/sets/${setId}`);
+    const res = await fetch(`${baseUrl}/sets/${setId}`);
     if (!res.ok) return "N/A";
     const set: TcgDexSet = await res.json();
     const year = set.releaseDate?.substring(0, 4) || "N/A";
@@ -59,9 +65,12 @@ async function fetchSetYear(setId: string): Promise<string> {
   }
 }
 
-async function fetchCardDetail(id: string): Promise<TcgDexCardDetail | null> {
+async function fetchCardDetail(
+  id: string,
+  baseUrl: string,
+): Promise<TcgDexCardDetail | null> {
   try {
-    const res = await fetch(`${TCGDEX_URL}/cards/${id}`);
+    const res = await fetch(`${baseUrl}/cards/${id}`);
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -72,98 +81,185 @@ async function fetchCardDetail(id: string): Promise<TcgDexCardDetail | null> {
 function formatVariant(v: VariantDetailed): string {
   const parts: string[] = [];
 
-  // Type
   if (v.type === "holo") parts.push("Holo");
   else if (v.type === "reverse") parts.push("Reverse Holo");
   else if (v.type === "normal") parts.push("Normal");
   else parts.push(v.type);
 
-  // Subtype
   if (v.subtype === "shadowless") parts.push("Shadowless");
   else if (v.subtype === "1999-2000-copyright") parts.push("1999-2000");
   else if (v.subtype === "unlimited") parts.push("Unlimited");
 
-  // Stamps
   if (v.stamp?.includes("1st-edition")) parts.push("1st Edition");
 
   return parts.join(" · ");
 }
 
+function isExactName(name: string, exactNames: string[]): boolean {
+  return exactNames.includes(name);
+}
+
+async function fetchSummaries(
+  baseUrl: string,
+  names: string[],
+  exactNames: string[],
+): Promise<TcgDexCardSummary[]> {
+  const allSummaries: TcgDexCardSummary[] = [];
+  for (const name of names) {
+    try {
+      const res = await fetch(
+        `${baseUrl}/cards?name=${encodeURIComponent(name)}`,
+      );
+      if (!res.ok) continue;
+      const summaries: TcgDexCardSummary[] = await res.json();
+      const filtered = summaries.filter((s) => isExactName(s.name, exactNames));
+      allSummaries.push(...filtered);
+    } catch {
+      continue;
+    }
+  }
+  return allSummaries;
+}
+
+async function fetchDetailsInBatch(
+  ids: string[],
+  baseUrl: string,
+): Promise<TcgDexCardDetail[]> {
+  const batchSize = 10;
+  const details: TcgDexCardDetail[] = [];
+  for (let i = 0; i < ids.length; i += batchSize) {
+    const batch = ids.slice(i, i + batchSize);
+    const results = await Promise.all(
+      batch.map((id) => fetchCardDetail(id, baseUrl)),
+    );
+    for (const r of results) {
+      if (r) details.push(r);
+    }
+  }
+  return details;
+}
+
+function detailToCards(
+  d: TcgDexCardDetail,
+  year: string,
+  region: "ja" | "en",
+): CardData[] {
+  const cards: CardData[] = [];
+  const displayName = "ラッキー";
+
+  if (!d.image) return cards;
+
+  const variants = d.variants_detailed;
+  if (variants && variants.length > 0) {
+    for (const v of variants) {
+      cards.push({
+        id: `${d.id}-${v.type}-${v.subtype || ""}${v.stamp?.join("-") || ""}`,
+        name: displayName,
+        setName: d.set.name,
+        year,
+        rarity: d.rarity || "Unknown",
+        variant: formatVariant(v),
+        imageSmall: `${d.image}/low.webp`,
+        imageLarge: `${d.image}/high.webp`,
+        region,
+      });
+    }
+  } else {
+    cards.push({
+      id: d.id,
+      name: displayName,
+      setName: d.set.name,
+      year,
+      rarity: d.rarity || "Unknown",
+      variant: "Normal",
+      imageSmall: `${d.image}/low.webp`,
+      imageLarge: `${d.image}/high.webp`,
+      region,
+    });
+  }
+  return cards;
+}
+
+function dedupKey(card: CardData, localId?: string): string {
+  return `${card.year}-${card.rarity}-${localId || card.id}`;
+}
+
 // TCG Classic (2023) - not in TCGdex
 const manualCards: CardData[] = [
   {
-    id: "clv-015",
-    name: "Chansey",
-    setName: "Trading Card Game Classic",
+    id: "clf-015",
+    name: "ラッキー",
+    setName: "ポケモンカードゲーム Classic",
     year: "2023",
     rarity: "Holo Rare",
     variant: "Holo",
     imageSmall: "https://www.serebii.net/card/th/classicvenusaur/15.jpg",
     imageLarge: "https://www.serebii.net/card/classicvenusaur/15.jpg",
+    region: "ja",
   },
 ];
 
 export async function fetchChanseyCards(): Promise<CardData[]> {
-  const res = await fetch(`${TCGDEX_URL}/cards?name=Chansey`);
-  if (!res.ok) {
-    throw new Error(`API error: ${res.status} ${res.statusText}`);
-  }
-  const summaries: TcgDexCardSummary[] = await res.json();
+  // Fetch JA and EN summaries in parallel
+  const [jaSummaries, enSummaries] = await Promise.all([
+    fetchSummaries(TCGDEX_URL_JA, JA_EXACT_NAMES, JA_EXACT_NAMES),
+    fetchSummaries(TCGDEX_URL_EN, EN_EXACT_NAMES, EN_EXACT_NAMES),
+  ]);
 
-  const batchSize = 10;
-  const details: TcgDexCardDetail[] = [];
+  // Fetch details in parallel
+  const [jaDetails, enDetails] = await Promise.all([
+    fetchDetailsInBatch(
+      jaSummaries.map((s) => s.id),
+      TCGDEX_URL_JA,
+    ),
+    fetchDetailsInBatch(
+      enSummaries.map((s) => s.id),
+      TCGDEX_URL_EN,
+    ),
+  ]);
 
-  for (let i = 0; i < summaries.length; i += batchSize) {
-    const batch = summaries.slice(i, i + batchSize);
-    const results = await Promise.all(batch.map((s) => fetchCardDetail(s.id)));
-    for (const r of results) {
-      if (r) details.push(r);
-    }
-  }
+  // Fetch all set years
+  const allDetails = [...jaDetails, ...enDetails];
+  const uniqueSetIds = [...new Set(allDetails.map((d) => d.set.id))];
+  await Promise.all([
+    ...uniqueSetIds.map((id) => fetchSetYear(id, TCGDEX_URL_EN)),
+    ...uniqueSetIds.map((id) => fetchSetYear(id, TCGDEX_URL_JA)),
+  ]);
 
-  const uniqueSetIds = [...new Set(details.map((d) => d.set.id))];
-  await Promise.all(uniqueSetIds.map((id) => fetchSetYear(id)));
+  // Build JA cards (only those with images)
+  const jaCards: CardData[] = [];
+  const jaDedup = new Set<string>();
 
-  // Explode each card into its variants
-  const cards: CardData[] = [];
-
-  for (const d of details) {
+  for (const d of jaDetails) {
     if (!d.image) continue;
-
     const year = setDateCache.get(d.set.id) || "N/A";
-    const variants = d.variants_detailed;
-
-    if (variants && variants.length > 0) {
-      for (const v of variants) {
-        cards.push({
-          id: `${d.id}-${v.type}-${v.subtype || ""}${v.stamp?.join("-") || ""}`,
-          name: d.name,
-          setName: d.set.name,
-          year,
-          rarity: d.rarity || "Unknown",
-          variant: formatVariant(v),
-          imageSmall: `${d.image}/low.webp`,
-          imageLarge: `${d.image}/high.webp`,
-        });
-      }
-    } else {
-      cards.push({
-        id: d.id,
-        name: d.name,
-        setName: d.set.name,
-        year,
-        rarity: d.rarity || "Unknown",
-        variant: "Normal",
-        imageSmall: `${d.image}/low.webp`,
-        imageLarge: `${d.image}/high.webp`,
-      });
+    const cards = detailToCards(d, year, "ja");
+    for (const card of cards) {
+      const key = dedupKey(card, d.localId);
+      jaDedup.add(key);
+      jaCards.push(card);
     }
   }
 
-  // Add manual cards
-  cards.push(...manualCards);
+  // Build EN cards, skipping duplicates already covered by JA
+  const enCards: CardData[] = [];
 
-  cards.sort((a, b) => {
+  for (const d of enDetails) {
+    if (!d.image) continue;
+    const year = setDateCache.get(d.set.id) || "N/A";
+    const key = dedupKey(
+      { year, rarity: d.rarity || "Unknown" } as CardData,
+      d.localId,
+    );
+    if (jaDedup.has(key)) continue;
+
+    const cards = detailToCards(d, year, "en");
+    enCards.push(...cards);
+  }
+
+  const allCards = [...jaCards, ...enCards, ...manualCards];
+
+  allCards.sort((a, b) => {
     const yearDiff = b.year.localeCompare(a.year);
     if (yearDiff !== 0) return yearDiff;
     const setDiff = a.setName.localeCompare(b.setName);
@@ -171,5 +267,5 @@ export async function fetchChanseyCards(): Promise<CardData[]> {
     return a.variant.localeCompare(b.variant);
   });
 
-  return cards;
+  return allCards;
 }

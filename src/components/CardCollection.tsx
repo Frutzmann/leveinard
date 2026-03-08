@@ -18,7 +18,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { ArrowUpDown, ArrowUp, ArrowDown, Loader2 } from "lucide-react";
 
-type SortKey = "name" | "setName" | "year" | "rarity" | "variant";
+type SortKey = "name" | "setName" | "year" | "rarity" | "variant" | "region";
+
+function getRegionColor(region: string): string {
+  if (region === "ja") return "bg-red-400/20 text-red-700 border-red-300";
+  return "bg-blue-400/20 text-blue-700 border-blue-300";
+}
+
+function getRegionLabel(region: string): string {
+  return region === "ja" ? "🇯🇵 JA" : "🇬🇧 EN";
+}
 
 function getVariantColor(variant: string): string {
   const v = variant.toLowerCase();
@@ -150,6 +159,9 @@ export default function CardCollection() {
               <TableHead className="cursor-pointer select-none" onClick={() => handleSort("variant")}>
                 <span className="inline-flex items-center">Variante <SortIcon column="variant" /></span>
               </TableHead>
+              <TableHead className="cursor-pointer select-none" onClick={() => handleSort("region")}>
+                <span className="inline-flex items-center">Region <SortIcon column="region" /></span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -179,6 +191,11 @@ export default function CardCollection() {
                 <TableCell>
                   <Badge variant="outline" className={`text-xs ${getVariantColor(card.variant)}`}>
                     {card.variant}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  <Badge variant="outline" className={`text-xs ${getRegionColor(card.region)}`}>
+                    {getRegionLabel(card.region)}
                   </Badge>
                 </TableCell>
               </TableRow>
@@ -213,6 +230,9 @@ export default function CardCollection() {
                 </Badge>
                 <Badge variant="outline" className={`text-[10px] h-4 ${getVariantColor(card.variant)}`}>
                   {card.variant}
+                </Badge>
+                <Badge variant="outline" className={`text-[10px] h-4 ${getRegionColor(card.region)}`}>
+                  {getRegionLabel(card.region)}
                 </Badge>
               </div>
             </div>
