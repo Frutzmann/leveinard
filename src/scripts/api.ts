@@ -5,6 +5,13 @@ interface TcgDexCardSummary {
   image?: string;
 }
 
+interface VariantDetailed {
+  type: string;
+  subtype?: string;
+  size?: string;
+  stamp?: string[];
+}
+
 interface TcgDexCardDetail {
   id: string;
   name: string;
@@ -14,6 +21,7 @@ interface TcgDexCardDetail {
     id: string;
     name: string;
   };
+  variants_detailed?: VariantDetailed[];
 }
 
 interface TcgDexSet {
@@ -28,6 +36,7 @@ export interface CardData {
   setName: string;
   year: string;
   rarity: string;
+  variant: string;
   imageSmall: string;
   imageLarge: string;
 }
@@ -60,6 +69,40 @@ async function fetchCardDetail(id: string): Promise<TcgDexCardDetail | null> {
   }
 }
 
+function formatVariant(v: VariantDetailed): string {
+  const parts: string[] = [];
+
+  // Type
+  if (v.type === "holo") parts.push("Holo");
+  else if (v.type === "reverse") parts.push("Reverse Holo");
+  else if (v.type === "normal") parts.push("Normal");
+  else parts.push(v.type);
+
+  // Subtype
+  if (v.subtype === "shadowless") parts.push("Shadowless");
+  else if (v.subtype === "1999-2000-copyright") parts.push("1999-2000");
+  else if (v.subtype === "unlimited") parts.push("Unlimited");
+
+  // Stamps
+  if (v.stamp?.includes("1st-edition")) parts.push("1st Edition");
+
+  return parts.join(" · ");
+}
+
+// TCG Classic (2023) - not in TCGdex
+const manualCards: CardData[] = [
+  {
+    id: "clv-015",
+    name: "Chansey",
+    setName: "Trading Card Game Classic",
+    year: "2023",
+    rarity: "Holo Rare",
+    variant: "Holo",
+    imageSmall: "https://www.serebii.net/card/th/classicvenusaur/15.jpg",
+    imageLarge: "https://www.serebii.net/card/classicvenusaur/15.jpg",
+  },
+];
+
 export async function fetchChanseyCards(): Promise<CardData[]> {
   const res = await fetch(`${TCGDEX_URL}/cards?name=Chansey`);
   if (!res.ok) {
@@ -81,22 +124,51 @@ export async function fetchChanseyCards(): Promise<CardData[]> {
   const uniqueSetIds = [...new Set(details.map((d) => d.set.id))];
   await Promise.all(uniqueSetIds.map((id) => fetchSetYear(id)));
 
-  const cards: CardData[] = details
-    .filter((d) => d.image)
-    .map((d) => ({
-      id: d.id,
-      name: d.name,
-      setName: d.set.name,
-      year: setDateCache.get(d.set.id) || "N/A",
-      rarity: d.rarity || "Unknown",
-      imageSmall: `${d.image}/low.webp`,
-      imageLarge: `${d.image}/high.webp`,
-    }));
+  // Explode each card into its variants
+  const cards: CardData[] = [];
+
+  for (const d of details) {
+    if (!d.image) continue;
+
+    const year = setDateCache.get(d.set.id) || "N/A";
+    const variants = d.variants_detailed;
+
+    if (variants && variants.length > 0) {
+      for (const v of variants) {
+        cards.push({
+          id: `${d.id}-${v.type}-${v.subtype || ""}${v.stamp?.join("-") || ""}`,
+          name: d.name,
+          setName: d.set.name,
+          year,
+          rarity: d.rarity || "Unknown",
+          variant: formatVariant(v),
+          imageSmall: `${d.image}/low.webp`,
+          imageLarge: `${d.image}/high.webp`,
+        });
+      }
+    } else {
+      cards.push({
+        id: d.id,
+        name: d.name,
+        setName: d.set.name,
+        year,
+        rarity: d.rarity || "Unknown",
+        variant: "Normal",
+        imageSmall: `${d.image}/low.webp`,
+        imageLarge: `${d.image}/high.webp`,
+      });
+    }
+  }
+
+  // Add manual cards
+  cards.push(...manualCards);
 
   cards.sort((a, b) => {
     const yearDiff = b.year.localeCompare(a.year);
     if (yearDiff !== 0) return yearDiff;
-    return a.setName.localeCompare(b.setName);
+    const setDiff = a.setName.localeCompare(b.setName);
+    if (setDiff !== 0) return setDiff;
+    return a.variant.localeCompare(b.variant);
   });
 
   return cards;

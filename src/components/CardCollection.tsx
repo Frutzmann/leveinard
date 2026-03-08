@@ -18,7 +18,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { ArrowUpDown, ArrowUp, ArrowDown, Loader2 } from "lucide-react";
 
-type SortKey = "name" | "setName" | "year" | "rarity";
+type SortKey = "name" | "setName" | "year" | "rarity" | "variant";
+
+function getVariantColor(variant: string): string {
+  const v = variant.toLowerCase();
+  if (v.includes("reverse")) return "bg-blue-400/20 text-blue-700 border-blue-300";
+  if (v.includes("holo")) return "bg-amber-400/20 text-amber-700 border-amber-300";
+  return "bg-gray-300/30 text-gray-600 border-gray-300";
+}
 
 function getRarityColor(rarity: string): string {
   const r = rarity.toLowerCase();
@@ -62,7 +69,7 @@ export default function CardCollection() {
       setSortAsc(!sortAsc);
     } else {
       setSortKey(key);
-      setSortAsc(key === "name" || key === "setName" || key === "rarity");
+      setSortAsc(key === "name" || key === "setName" || key === "rarity" || key === "variant");
     }
   }
 
@@ -105,7 +112,7 @@ export default function CardCollection() {
     <>
       {/* Mobile sort buttons */}
       <div className="flex gap-2 flex-wrap mb-4 md:hidden">
-        {(["year", "setName", "rarity"] as SortKey[]).map((key) => (
+        {(["year", "setName", "rarity", "variant"] as SortKey[]).map((key) => (
           <Button
             key={key}
             variant={sortKey === key ? "default" : "outline"}
@@ -116,6 +123,7 @@ export default function CardCollection() {
             {key === "year" && "Annee"}
             {key === "setName" && "Collection"}
             {key === "rarity" && "Rarete"}
+            {key === "variant" && "Variante"}
             {sortKey === key && (sortAsc ? " ↑" : " ↓")}
           </Button>
         ))}
@@ -138,6 +146,9 @@ export default function CardCollection() {
               </TableHead>
               <TableHead className="cursor-pointer select-none" onClick={() => handleSort("rarity")}>
                 <span className="inline-flex items-center">Rarete <SortIcon column="rarity" /></span>
+              </TableHead>
+              <TableHead className="cursor-pointer select-none" onClick={() => handleSort("variant")}>
+                <span className="inline-flex items-center">Variante <SortIcon column="variant" /></span>
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -163,6 +174,11 @@ export default function CardCollection() {
                 <TableCell>
                   <Badge variant="outline" className={`text-xs ${getRarityColor(card.rarity)}`}>
                     {card.rarity}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  <Badge variant="outline" className={`text-xs ${getVariantColor(card.variant)}`}>
+                    {card.variant}
                   </Badge>
                 </TableCell>
               </TableRow>
@@ -194,6 +210,9 @@ export default function CardCollection() {
                 </Badge>
                 <Badge variant="outline" className={`text-[10px] h-4 ${getRarityColor(card.rarity)}`}>
                   {card.rarity}
+                </Badge>
+                <Badge variant="outline" className={`text-[10px] h-4 ${getVariantColor(card.variant)}`}>
+                  {card.variant}
                 </Badge>
               </div>
             </div>
