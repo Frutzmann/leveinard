@@ -18,7 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ArrowUpDown, ArrowUp, ArrowDown, Loader2 } from "lucide-react";
 
-type SortKey = "name" | "setName" | "year" | "rarity" | "price";
+type SortKey = "name" | "setName" | "year" | "rarity";
 
 function getRarityColor(rarity: string): string {
   const r = rarity.toLowerCase();
@@ -67,14 +67,7 @@ export default function CardCollection() {
   }
 
   const sorted = [...cards].sort((a, b) => {
-    const aVal = a[sortKey];
-    const bVal = b[sortKey];
-    if (aVal === null) return 1;
-    if (bVal === null) return -1;
-    if (typeof aVal === "number" && typeof bVal === "number") {
-      return sortAsc ? aVal - bVal : bVal - aVal;
-    }
-    const cmp = String(aVal).localeCompare(String(bVal));
+    const cmp = String(a[sortKey]).localeCompare(String(b[sortKey]));
     return sortAsc ? cmp : -cmp;
   });
 
@@ -112,7 +105,7 @@ export default function CardCollection() {
     <>
       {/* Mobile sort buttons */}
       <div className="flex gap-2 flex-wrap mb-4 md:hidden">
-        {(["year", "setName", "rarity", "price"] as SortKey[]).map((key) => (
+        {(["year", "setName", "rarity"] as SortKey[]).map((key) => (
           <Button
             key={key}
             variant={sortKey === key ? "default" : "outline"}
@@ -123,7 +116,6 @@ export default function CardCollection() {
             {key === "year" && "Annee"}
             {key === "setName" && "Collection"}
             {key === "rarity" && "Rarete"}
-            {key === "price" && "Prix"}
             {sortKey === key && (sortAsc ? " ↑" : " ↓")}
           </Button>
         ))}
@@ -146,9 +138,6 @@ export default function CardCollection() {
               </TableHead>
               <TableHead className="cursor-pointer select-none" onClick={() => handleSort("rarity")}>
                 <span className="inline-flex items-center">Rarete <SortIcon column="rarity" /></span>
-              </TableHead>
-              <TableHead className="cursor-pointer select-none text-right" onClick={() => handleSort("price")}>
-                <span className="inline-flex items-center justify-end w-full">Prix <SortIcon column="price" /></span>
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -175,13 +164,6 @@ export default function CardCollection() {
                   <Badge variant="outline" className={`text-xs ${getRarityColor(card.rarity)}`}>
                     {card.rarity}
                   </Badge>
-                </TableCell>
-                <TableCell className="text-right">
-                  {card.price !== null ? (
-                    <span className="font-semibold text-accent">{card.price.toFixed(2)} &euro;</span>
-                  ) : (
-                    <span className="text-muted-foreground text-xs italic">N/A</span>
-                  )}
                 </TableCell>
               </TableRow>
             ))}
@@ -214,11 +196,6 @@ export default function CardCollection() {
                   {card.rarity}
                 </Badge>
               </div>
-              {card.price !== null && (
-                <p className="text-sm font-semibold text-accent mt-1">
-                  {card.price.toFixed(2)} &euro;
-                </p>
-              )}
             </div>
           </div>
         ))}
