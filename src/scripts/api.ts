@@ -22,6 +22,22 @@ interface TcgDexSet {
   releaseDate?: string;
 }
 
+interface PokemonTcgCard {
+  id: string;
+  name: string;
+  set: { name: string };
+  cardmarket?: {
+    prices?: {
+      averageSellPrice?: number;
+    };
+  };
+}
+
+interface PokemonTcgResponse {
+  data: PokemonTcgCard[];
+  totalCount: number;
+}
+
 export interface CardData {
   id: string;
   name: string;
@@ -33,16 +49,14 @@ export interface CardData {
   price: number | null;
 }
 
-const BASE_URL = "https://api.tcgdex.net/v2/en";
+const TCGDEX_URL = "https://api.tcgdex.net/v2/en";
 
-// Cache set release dates to avoid duplicate requests
 const setDateCache = new Map<string, string>();
 
 async function fetchSetYear(setId: string): Promise<string> {
   if (setDateCache.has(setId)) return setDateCache.get(setId)!;
-
   try {
-    const res = await fetch(`${BASE_URL}/sets/${setId}`);
+    const res = await fetch(`${TCGDEX_URL}/sets/${setId}`);
     if (!res.ok) return "N/A";
     const set: TcgDexSet = await res.json();
     const year = set.releaseDate?.substring(0, 4) || "N/A";
@@ -55,7 +69,7 @@ async function fetchSetYear(setId: string): Promise<string> {
 
 async function fetchCardDetail(id: string): Promise<TcgDexCardDetail | null> {
   try {
-    const res = await fetch(`${BASE_URL}/cards/${id}`);
+    const res = await fetch(`${TCGDEX_URL}/cards/${id}`);
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -63,17 +77,43 @@ async function fetchCardDetail(id: string): Promise<TcgDexCardDetail | null> {
   }
 }
 
+async function fetchPricesFromPokemonTcg(): Promise<Map<string, number>> {
+  const priceMap = new Map<string, number>();
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    const res = await fetch(
+      "https://api.pokemontcg.io/v2/cards?q=name:chansey&pageSize=250&select=name,set,cardmarket",
+      { signal: controller.signal }
+    );
+    clearTimeout(timeout);
+    if (!res.ok) return priceMap;
+    const json: PokemonTcgResponse = await res.json();
+    for (const card of json.data) {
+      const price = card.cardmarket?.prices?.averageSellPrice;
+      if (price != null) {
+        const key = `${card.name}|${card.set.name}`.toLowerCase();
+        priceMap.set(key, price);
+      }
+    }
+  } catch {
+    // pokemontcg.io unavailable, prices will be null
+  }
+  return priceMap;
+}
+
 export async function fetchChanseyCards(): Promise<CardData[]> {
-  // Step 1: Get all Chansey card summaries
-  const res = await fetch(`${BASE_URL}/cards?name=Chansey`);
+  // Fetch card list from TCGdex
+  const res = await fetch(`${TCGDEX_URL}/cards?name=Chansey`);
   if (!res.ok) {
     throw new Error(`API error: ${res.status} ${res.statusText}`);
   }
   const summaries: TcgDexCardSummary[] = await res.json();
 
-  // Step 2: Fetch details for each card (parallel, batched)
+  // Fetch details in parallel batches + prices in parallel
   const batchSize = 10;
   const details: TcgDexCardDetail[] = [];
+  const pricesPromise = fetchPricesFromPokemonTcg();
 
   for (let i = 0; i < summaries.length; i += batchSize) {
     const batch = summaries.slice(i, i + batchSize);
@@ -83,25 +123,30 @@ export async function fetchChanseyCards(): Promise<CardData[]> {
     }
   }
 
-  // Step 3: Fetch set years (unique sets only, parallel)
+  // Fetch set years
   const uniqueSetIds = [...new Set(details.map((d) => d.set.id))];
   await Promise.all(uniqueSetIds.map((id) => fetchSetYear(id)));
 
-  // Step 4: Map to CardData
+  // Wait for prices
+  const priceMap = await pricesPromise;
+
+  // Map to CardData
   const cards: CardData[] = details
     .filter((d) => d.image)
-    .map((d) => ({
-      id: d.id,
-      name: d.name,
-      setName: d.set.name,
-      year: setDateCache.get(d.set.id) || "N/A",
-      rarity: d.rarity || "Unknown",
-      imageSmall: `${d.image}/low.webp`,
-      imageLarge: `${d.image}/high.webp`,
-      price: null,
-    }));
+    .map((d) => {
+      const priceKey = `${d.name}|${d.set.name}`.toLowerCase();
+      return {
+        id: d.id,
+        name: d.name,
+        setName: d.set.name,
+        year: setDateCache.get(d.set.id) || "N/A",
+        rarity: d.rarity || "Unknown",
+        imageSmall: `${d.image}/low.webp`,
+        imageLarge: `${d.image}/high.webp`,
+        price: priceMap.get(priceKey) ?? null,
+      };
+    });
 
-  // Sort: year descending, then set name ascending
   cards.sort((a, b) => {
     const yearDiff = b.year.localeCompare(a.year);
     if (yearDiff !== 0) return yearDiff;

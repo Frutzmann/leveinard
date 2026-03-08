@@ -1,12 +1,34 @@
 ---
 import Layout from "../layouts/Layout.astro";
-import Header from "../components/Header.astro";
-import CardTable from "../components/CardTable.astro";
-import Lightbox from "../components/Lightbox.astro";
+import CardCollection from "../components/CardCollection";
 ---
 
 <Layout>
-  <Header />
-  <CardTable />
-  <Lightbox />
+  <main class="min-h-screen pb-12">
+    <!-- Header -->
+    <header class="text-center pt-10 pb-8 px-4">
+      <div class="inline-flex items-center gap-3 mb-3">
+        <div class="w-12 h-12 rounded-full bg-pink/30 flex items-center justify-center">
+          <svg viewBox="0 0 100 100" class="w-8 h-8">
+            <circle cx="50" cy="50" r="45" fill="#F4A4B8"/>
+            <ellipse cx="50" cy="55" rx="30" ry="25" fill="#FFF5E6"/>
+            <circle cx="38" cy="40" r="4" fill="#3D2C35"/>
+            <circle cx="62" cy="40" r="4" fill="#3D2C35"/>
+            <ellipse cx="50" cy="50" rx="6" ry="4" fill="#E87A9E"/>
+          </svg>
+        </div>
+        <h1 class="text-3xl md:text-4xl font-bold text-foreground tracking-tight">
+          Leveinard
+        </h1>
+      </div>
+      <p class="text-muted-foreground max-w-lg mx-auto">
+        Toutes les cartes <strong class="text-accent">Chansey</strong> du TCG Pokemon — collection, rarete, prix.
+      </p>
+    </header>
+
+    <!-- Card table -->
+    <div class="max-w-5xl mx-auto px-4">
+      <CardCollection client:load />
+    </div>
+  </main>
 </Layout>
