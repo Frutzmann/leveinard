@@ -6,7 +6,7 @@ Single-page Astro app listing all Chansey (Leveinard) Pokémon TCG cards.
 - Astro (static site)
 - TypeScript
 - CSS Modules
-- API: pokemontcg.io v2 (client-side fetch)
+- API: TCGdex v2 (client-side fetch) — fallback from pokemontcg.io (unreliable)
 
 ## Structure
 - `/src/components/` — Astro components (CardTable, CardRow, Lightbox, Header)
